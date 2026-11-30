@@ -1,32 +1,3 @@
-# -*- coding: utf-8 -*-
-"""
-=============================================================================
- O TESOURO PERDIDO - Escape Room de Análise Combinatória (Python + Pygame)
-=============================================================================
- HISTÓRIA: em um pequeno cais com uma única casa, John (mergulhador
- profissional) desce cada vez mais fundo atrás de um tesouro perdido. Cada
- profundidade é bloqueada por uma trava que só abre com a resposta certa.
- Em casa, Margaret (esposa de John) espera por ele.
-
- REGRAS:
-   - Cada pergunta tem um TEMPO LIMITE (maior nos níveis mais difíceis).
-   - Se o tempo acabar: FIM DE JOGO, com um final alternativo para cada nível.
-   - Se o jogador ERRAR: John volta um nível e recebe uma pergunta DIFERENTE
-     (cada nível tem um banco com várias perguntas).
-   - Acertou: John desce para o próximo nível.
-
- ÁUDIO: trilha sonora e efeitos são SINTETIZADOS pelo próprio código
- (nenhum arquivo .mp3/.wav). Botão de som no canto superior direito
- (ou tecla M no PC). Se o aparelho não tiver áudio, o jogo roda mudo.
-
- - Sem arquivos externos: tudo é desenhado com pygame.draw + SysFont.
- - Responsivo: posições e tamanhos são frações da tela (PC e celular).
- - Só toque/clique: teclado virtual e botões de múltipla escolha.
-
- COMO PERSONALIZAR: edite apenas a seção 1 (textos, perguntas e respostas).
-=============================================================================
-"""
-
 import array
 import math
 import os
@@ -37,9 +8,9 @@ import unicodedata
 
 import pygame
 
-# =============================================================================
-# 1) CONTEÚDO DO JOGO  <-- EDITE AQUI
-# =============================================================================
+
+# 1) CONTEÚDO DO JOGO 
+
 TITULO_JOGO = "O TESOURO PERDIDO"
 SUBTITULO_JOGO = "Cada metro mais fundo exige uma resposta."
 
@@ -51,16 +22,7 @@ MSG_ERRO = "Código Incorreto!"
 MSG_ERRO_ESCOLHA = "Resposta incorreta!"
 MSG_ACERTO = "A trava cedeu!"
 
-# Cada fala é uma tupla: (quem_fala, texto)  ou  (quem_fala, texto, local)
-# "local" decide a ilustração:
-#     "cais"       -> John e Margaret no cais, ao entardecer
-#     "noite"      -> John e Margaret no cais, à noite
-#     "fundo"      -> John no fundo do mar, ao lado do baú aberto
-#     "final"      -> John e Margaret no cais ao amanhecer, com o tesouro
-#     ("fim", k)   -> John em apuros na profundidade do nível k (0 a 6)
-#     (sem local)  -> John na profundidade do nível atual
-
-# Cena de abertura (mostrada ao apertar JOGAR)
+# Cena de abertura
 INTRO = [
     (NARRADOR, "No fim de um pequeno cais existe uma única casa. Nela vive Margaret, "
                "que todas as tardes espera o marido voltar do mar.", "cais"),
@@ -70,12 +32,12 @@ INTRO = [
                "acesa até você voltar.", "cais"),
     (JOHN, "Eu volto, Margaret. Falo com você pelo rádio a cada descida. "
            "Hoje eu encontro o tesouro.", "cais"),
-    (NARRADOR, "John salta do cais. Cada nível mais fundo é fechado por uma trava antiga, "
-               "e o ar é limitado: abra-a antes que o tempo acabe. Um erro faz John "
-               "recuar um nível!", "cais"),
+    (NARRADOR, "John salta do cais. São 5 fases, e é preciso acumular 12 acertos para "
+               "abrir a câmara do tesouro. O ar é limitado: responda antes que o tempo "
+               "acabe. Um erro faz John recuar uma fase!", "cais"),
 ]
 
-# Frases aleatórias quando o jogador erra e John volta um nível
+# Frases aleatórias quando o jogador erra e John volta uma fase
 RECUO_FALAS = [
     (JOHN, "Errei... Calma, vou tentar de novo com mais atenção."),
     (MARGARET, "Respire fundo, John. Você consegue, mas cuide do tempo."),
@@ -83,49 +45,53 @@ RECUO_FALAS = [
     (MARGARET, "Não desista, John. Estou aqui esperando por você."),
 ]
 
-# Os 7 níveis. Campos:
-#   "titulo"       : nome do local (topo do painel da pergunta)
-#   "profundidade" : metros (aparece no jogo e na ilustração)
-#   "tempo"        : segundos para responder (padrão do nível; mais difícil = mais tempo)
-#   "cena"         : diálogo mostrado ao CHEGAR no nível (antes da pergunta)
-#   "perguntas"    : BANCO de perguntas do nível (pelo menos 2). Ao errar e voltar,
-#                    o jogador recebe uma pergunta que ainda não viu naquele nível.
-#        cada pergunta:  "pergunta", "modo" ("num" | "texto" | "escolha"),
-#                        "resposta" (num/texto: string ou lista de aceitas),
-#                        "opcoes" + "correta" (escolha: índice 0 = A, 1 = B...),
-#                        "tempo" (opcional: sobrescreve o tempo do nível)
-#   "fim"          : final alternativo se o TEMPO ACABAR neste nível:
-#                    {"titulo": ..., "linhas": [falas...]}
+
+def Q(pergunta, resposta):
+    """Pergunta de resposta numérica."""
+    return {"pergunta": pergunta, "modo": "num", "resposta": resposta}
+
+
+def E(pergunta, opcoes, correta):
+    """Pergunta de múltipla escolha (correta: 0 = A, 1 = B...)."""
+    return {"pergunta": pergunta, "modo": "escolha", "opcoes": opcoes, "correta": correta}
+
+
+# As 5 fases.
+
 NIVEIS = [
-    # ================================================================ NÍVEL 1
+    # FASE 1 - FÁCIL
     {
-        "titulo": "NÍVEL 1 - A Trava de Bronze",
+        "nome": "FÁCIL",
+        "titulo": "FASE 1 - FÁCIL: A Trava de Bronze",
         "profundidade": 8,
         "tempo": 40,
+        "acertos": 1,
         "cena": [
             (NARRADOR, "A luz do sol ainda alcança o fundo. Uma trava de bronze, coberta "
                        "de cracas, bloqueia a entrada do naufrágio."),
             (JOHN, "Margaret, achei a primeira trava. Vou tentar abri-la."),
         ],
         "perguntas": [
-            {   # princípio multiplicativo: 3 x 4 = 12
-                "pergunta": "Para mergulhar, John pode escolher entre 3 máscaras e 4 pares "
-                            "de nadadeiras. Quantas combinações diferentes de 1 máscara e "
-                            "1 par de nadadeiras ele pode montar?",
-                "modo": "num", "resposta": "12",
-            },
-            {   # 2 x 5 = 10
-                "pergunta": "Do cais, John pode sair por 2 pontos de descida e seguir por "
-                            "5 rotas até o naufrágio. Quantos trajetos diferentes ele pode "
-                            "fazer?",
-                "modo": "num", "resposta": "10",
-            },
-            {   # 3 x 2 x 4 = 24
-                "pergunta": "Margaret prepara o jantar com 3 tipos de peixe, 2 acompanhamentos "
-                            "e 4 sobremesas. Quantos cardápios diferentes ela pode montar, "
-                            "com 1 item de cada tipo?",
-                "modo": "num", "resposta": "24",
-            },
+            Q("Para mergulhar, John pode escolher entre 3 máscaras e 4 pares de nadadeiras. "
+              "Quantas combinações de 1 máscara e 1 par de nadadeiras ele pode montar?", "12"),
+            Q("Do cais, John pode sair por 2 pontos de descida e seguir por 5 rotas até o "
+              "naufrágio. Quantos trajetos diferentes ele pode fazer?", "10"),
+            Q("Margaret prepara o jantar com 3 tipos de peixe, 2 acompanhamentos e 4 sobremesas. "
+              "Quantos cardápios diferentes ela pode montar, com 1 item de cada tipo?", "24"),
+            Q("John tem 5 cilindros de ar de cores diferentes e 3 modelos de lanterna. Quantas "
+              "combinações de 1 cilindro e 1 lanterna ele pode levar?", "15"),
+            Q("Para chegar ao barco, John pode usar uma de 3 trilhas OU uma de 4 escadas. De "
+              "quantas maneiras diferentes ele pode chegar ao barco?", "7"),
+            Q("No café da manhã há 3 sabores de suco e 2 tipos de pão. Quantos lanches de 1 suco "
+              "e 1 pão podem ser montados?", "6"),
+            Q("O cadeado da trava tem 2 dígitos, cada um de 0 a 9, e os dígitos podem se repetir. "
+              "Quantas senhas são possíveis?", "100"),
+            Q("John pode escolher entre 3 trajes, 2 capuzes e 3 pares de luvas. Quantos "
+              "equipamentos completos (1 de cada) ele pode montar?", "18"),
+            Q("Uma moeda de ouro é lançada 3 vezes seguidas. Quantas sequências diferentes de "
+              "cara e coroa podem ocorrer?", "8"),
+            Q("O cais tem 4 portões e a casa tem 3 portas. De quantas maneiras Margaret pode "
+              "passar por um portão e depois por uma porta?", "12"),
         ],
         "fim": {
             "titulo": "FINAL 1 - A Maré Subiu",
@@ -139,35 +105,36 @@ NIVEIS = [
             ],
         },
     },
-    # ================================================================ NÍVEL 2
+    # FASE 2 - BÁSICO
     {
-        "titulo": "NÍVEL 2 - As Válvulas Antigas",
-        "profundidade": 15,
+        "nome": "BÁSICO",
+        "titulo": "FASE 2 - BÁSICO: As Válvulas Antigas",
+        "profundidade": 20,
         "tempo": 55,
+        "acertos": 2,
         "cena": [
             (MARGARET, "John, está me ouvindo? A maré está mudando aqui no cais."),
             (JOHN, "Estou bem. A água está mais fria, e a próxima trava tem várias "
                    "peças que precisam ser encaixadas na ordem certa."),
         ],
         "perguntas": [
-            {   # 4! = 24
-                "pergunta": "A trava tem 4 válvulas diferentes, que devem ser giradas uma de "
-                            "cada vez. De quantas ordens distintas é possível girar todas "
-                            "as válvulas?",
-                "modo": "num", "resposta": "24",
-            },
-            {   # 5! = 120
-                "pergunta": "Para ligar o equipamento, John precisa conectar 5 mangueiras "
-                            "diferentes, uma por vez. De quantas ordens distintas ele pode "
-                            "fazer as conexões?",
-                "modo": "num", "resposta": "120",
-            },
-            {   # 6! = 720
-                "pergunta": "6 mergulhadores entram na água um de cada vez, formando uma "
-                            "fila. De quantas maneiras diferentes essa fila pode ser "
-                            "organizada?",
-                "modo": "num", "resposta": "720",
-            },
+            Q("A trava tem 4 válvulas diferentes, que devem ser giradas uma de cada vez. De "
+              "quantas ordens distintas é possível girar todas as válvulas?", "24"),
+            Q("Para ligar o equipamento, John precisa conectar 5 mangueiras diferentes, uma por "
+              "vez. De quantas ordens distintas ele pode fazer as conexões?", "120"),
+            Q("6 mergulhadores entram na água um de cada vez, formando uma fila. De quantas "
+              "maneiras diferentes essa fila pode ser organizada?", "720"),
+            Q("Calcule 7! / 5!.", "42"),
+            Q("John precisa abrir 3 baús diferentes, um de cada vez. De quantas ordens ele "
+              "pode abri-los?", "6"),
+            Q("Quantos anagramas tem a palavra ONDA?", "24"),
+            Q("5 mergulhadores formam uma fila e John deve ser sempre o primeiro. De quantas "
+              "maneiras os outros 4 podem se organizar atrás dele?", "24"),
+            Q("Calcule 8! / 6!.", "56"),
+            Q("De 5 mergulhadores, um será o líder e outro o vice-líder (cargos diferentes). "
+              "De quantas maneiras essa escolha pode ser feita?", "20"),
+            Q("6 equipes disputam uma gincana no cais. De quantas maneiras podem ser formados "
+              "o 1º, o 2º e o 3º lugares?", "120"),
         ],
         "fim": {
             "titulo": "FINAL 2 - A Tempestade",
@@ -183,33 +150,38 @@ NIVEIS = [
             ],
         },
     },
-    # ================================================================ NÍVEL 3
+    # FASE 3 - INTERMEDIÁRIO
     {
-        "titulo": "NÍVEL 3 - A Sala dos Cilindros",
-        "profundidade": 25,
+        "nome": "INTERMEDIÁRIO",
+        "titulo": "FASE 3 - INTERMEDIÁRIO: A Sala dos Cilindros",
+        "profundidade": 35,
         "tempo": 70,
+        "acertos": 2,
         "cena": [
             (NARRADOR, "A luz some. A lanterna de John desenha um túnel pálido e revela "
                        "uma sala cheia de objetos abandonados."),
-            (JOHN, "Passei dos vinte metros. A trava só cede se eu souber quantas "
+            (JOHN, "Passei dos trinta metros. A trava só cede se eu souber quantas "
                    "escolhas existem entre estas coisas."),
         ],
         "perguntas": [
-            {   # C(8,3) = 56
-                "pergunta": "Há 8 cilindros de ar na sala e John só pode levar 3 deles. De "
-                            "quantas maneiras ele pode escolher esses 3 cilindros?",
-                "modo": "num", "resposta": "56",
-            },
-            {   # C(10,2) = 45
-                "pergunta": "A equipe tem 10 mergulhadores e vai escolher 2 deles para ficar "
-                            "de vigia no cais. Quantas duplas diferentes podem ser formadas?",
-                "modo": "num", "resposta": "45",
-            },
-            {   # C(7,4) = 35
-                "pergunta": "Entre 7 lanternas diferentes, John deve levar exatamente 4. De "
-                            "quantas maneiras ele pode fazer essa escolha?",
-                "modo": "num", "resposta": "35",
-            },
+            Q("Há 8 cilindros de ar na sala e John só pode levar 3 deles. De quantas maneiras "
+              "ele pode escolher esses 3 cilindros?", "56"),
+            Q("A equipe tem 10 mergulhadores e vai escolher 2 deles para ficar de vigia no "
+              "cais. Quantas duplas diferentes podem ser formadas?", "45"),
+            Q("Entre 7 lanternas diferentes, John deve levar exatamente 4. De quantas maneiras "
+              "ele pode fazer essa escolha?", "35"),
+            Q("De 6 mergulhadores, quantas equipes de 3 pessoas podem ser formadas?", "20"),
+            Q("12 pessoas se encontram no cais e cada uma cumprimenta todas as outras com um "
+              "aperto de mão, uma única vez. Quantos apertos de mão acontecem?", "66"),
+            Q("Quantas diagonais tem um hexágono?", "9"),
+            Q("Uma comissão de 3 pessoas será escolhida entre 9 candidatos. Quantas comissões "
+              "diferentes são possíveis?", "84"),
+            Q("Entre 6 lanternas, John escolhe 2 para levar de reserva. Quantas escolhas são "
+              "possíveis?", "15"),
+            Q("Para uma equipe de resgate, serão escolhidos 3 entre 5 homens e 2 entre 4 "
+              "mulheres. Quantas equipes diferentes podem ser formadas?", "60"),
+            Q("Existem 7 tipos diferentes de moedas antigas no baú. De quantas maneiras John "
+              "pode escolher 2 tipos para levar?", "21"),
         ],
         "fim": {
             "titulo": "FINAL 3 - Pouco Ar",
@@ -224,32 +196,35 @@ NIVEIS = [
             ],
         },
     },
-    # ================================================================ NÍVEL 4
+    # FASE 4 - AVANÇADO
     {
-        "titulo": "NÍVEL 4 - O Painel de Dígitos",
-        "profundidade": 35,
+        "nome": "AVANÇADO",
+        "titulo": "FASE 4 - AVANÇADO: O Painel de Dígitos",
+        "profundidade": 55,
         "tempo": 90,
+        "acertos": 3,
         "cena": [
             (MARGARET, "Você está aí embaixo há muito tempo... Controle o seu ar, por favor."),
             (JOHN, "Fique tranquila. Achei um painel com números e letras gravados. "
                    "Estou chegando perto."),
         ],
         "perguntas": [
-            {   # 9 x 9 x 8 x 7 = 4536
-                "pergunta": "O painel tem os dígitos de 0 a 9. A senha possui 4 dígitos "
-                            "distintos e não pode começar com 0. Quantas senhas são possíveis?",
-                "modo": "num", "resposta": "4536",
-            },
-            {   # números pares de 3 algarismos distintos = 328
-                "pergunta": "Quantos números pares de 3 algarismos distintos existem?",
-                "modo": "num", "resposta": "328",
-            },
-            {   # 5 x 4 x 10 x 9 = 1800
-                "pergunta": "A placa do barco de John tem 2 letras distintas escolhidas entre "
-                            "A, B, C, D e E, seguidas de 2 dígitos distintos (0 a 9). "
-                            "Quantas placas são possíveis?",
-                "modo": "num", "resposta": "1800",
-            },
+            Q("O painel tem os dígitos de 0 a 9. A senha possui 4 dígitos distintos e não pode "
+              "começar com 0. Quantas senhas são possíveis?", "4536"),
+            Q("Quantos números pares de 3 algarismos distintos existem?", "328"),
+            Q("A placa do barco de John tem 2 letras distintas escolhidas entre A, B, C, D e E, "
+              "seguidas de 2 dígitos distintos (0 a 9). Quantas placas são possíveis?", "1800"),
+            E("Quantos anagramas distintos tem a palavra MERGULHAR?",
+              ["362.880", "181.440", "90.720", "40.320"], 1),
+            E("Quantos anagramas distintos tem a palavra TESOURO?",
+              ["5.040", "1.260", "2.520", "840"], 2),
+            E("Quantos anagramas distintos tem a palavra AVENTURA?",
+              ["40.320", "10.080", "5.040", "20.160"], 3),
+            Q("Quantos números de 3 algarismos distintos podem ser formados com os dígitos "
+              "1, 2, 3, 4 e 5?", "60"),
+            Q("Quantos números ímpares de 3 algarismos distintos existem?", "320"),
+            Q("Quantos anagramas distintos tem a palavra ARARA?", "10"),
+            Q("Quantos números de 4 algarismos existem no sistema decimal?", "9000"),
         ],
         "fim": {
             "titulo": "FINAL 4 - A Lanterna Apagou",
@@ -264,123 +239,47 @@ NIVEIS = [
             ],
         },
     },
-    # ================================================================ NÍVEL 5
+    # FASE 5 - DIFÍCIL
     {
-        "titulo": "NÍVEL 5 - A Parede de Letras",
-        "profundidade": 45,
-        "tempo": 100,
-        "cena": [
-            (NARRADOR, "O casco do navio se estende como uma cidade submersa. Numa parede, "
-                       "letras de bronze formam palavras que podem ser reorganizadas."),
-            (JOHN, "Margaret, isto é muito maior do que a lenda contava. "
-                   "Será que a trava aceita as letras em outra ordem?"),
-        ],
-        "perguntas": [
-            {   # 9!/2! = 181440   (correta = B)
-                "pergunta": "Quantos anagramas distintos tem a palavra MERGULHAR?",
-                "modo": "escolha",
-                "opcoes": ["362.880", "181.440", "90.720", "40.320"], "correta": 1,
-            },
-            {   # 7!/2! = 2520   (correta = C)
-                "pergunta": "Quantos anagramas distintos tem a palavra TESOURO?",
-                "modo": "escolha",
-                "opcoes": ["5.040", "1.260", "2.520", "840"], "correta": 2,
-            },
-            {   # 8!/2! = 20160   (correta = D)
-                "pergunta": "Quantos anagramas distintos tem a palavra AVENTURA?",
-                "modo": "escolha",
-                "opcoes": ["40.320", "10.080", "5.040", "20.160"], "correta": 3,
-            },
-        ],
-        "fim": {
-            "titulo": "FINAL 5 - O Casco Cede",
-            "linhas": [
-                (NARRADOR, "Enquanto John tenta decifrar as letras, a velha estrutura do "
-                           "casco range e começa a ruir ao redor dele.", ("fim", 4)),
-                (JOHN, "O casco está cedendo! Preciso sair daqui agora!", ("fim", 4)),
-                (NARRADOR, "Ele escapa por pouco, mas perde a lanterna e o mapa. Do tesouro, "
-                           "só restam as lendas.", "noite"),
-                (MARGARET, "Você está vivo. Isso é tudo o que importa.", "noite"),
-            ],
-        },
-    },
-    # ================================================================ NÍVEL 6
-    {
-        "titulo": "NÍVEL 6 - A Equipe de Resgate",
-        "profundidade": 60,
-        "tempo": 140,
-        "cena": [
-            (MARGARET, "Já escureceu aqui no cais, mas a luz da janela continua acesa. "
-                       "A equipe de resgate está de prontidão no rádio."),
-            (JOHN, "Só mais um pouco. Se algo der errado, preciso saber quantas equipes "
-                   "diferentes podem descer me buscar."),
-        ],
-        "perguntas": [
-            {   # C(9,4) - C(5,4) - 4*C(5,3) = 81
-                "pergunta": "O grupo de resgate tem 5 homens e 4 mulheres. Quantas equipes de "
-                            "4 pessoas podem ser formadas com pelo menos 2 mulheres?",
-                "modo": "num", "resposta": "81",
-            },
-            {   # C(9,4) - C(6,4) = 111
-                "pergunta": "A equipe de resgate tem 6 homens e 3 mulheres. Quantas equipes de "
-                            "4 pessoas podem ser formadas com pelo menos 1 mulher?",
-                "modo": "num", "resposta": "111",
-            },
-            {   # C(8,4) - C(6,2) = 55
-                "pergunta": "Em um grupo de 8 pessoas, incluindo John e Margaret, quantas "
-                            "equipes de 4 pessoas podem ser formadas sem que John e Margaret "
-                            "participem juntos da mesma equipe?",
-                "modo": "num", "resposta": "55",
-            },
-        ],
-        "fim": {
-            "titulo": "FINAL 6 - Resgate no Limite",
-            "linhas": [
-                (NARRADOR, "O tempo se esgota. O ar de John chega ao fim, e ele começa a "
-                           "sentir tontura.", ("fim", 5)),
-                (MARGARET, "Equipe, desçam agora! John precisa de ajuda!", ("fim", 5)),
-                (NARRADOR, "Os mergulhadores de resgate o alcançam bem a tempo. John passa "
-                           "alguns dias se recuperando.", "noite"),
-                (JOHN, "Margaret... acho que cheguei longe demais.", "noite"),
-                (MARGARET, "Você voltou. Isso basta por hoje.", "noite"),
-            ],
-        },
-    },
-    # ================================================================ NÍVEL 7
-    {
-        "titulo": "NÍVEL 7 - O Salão do Tesouro",
+        "nome": "DIFÍCIL",
+        "titulo": "FASE 5 - DIFÍCIL: O Salão do Tesouro",
         "profundidade": 75,
-        "tempo": 180,
+        "tempo": 140,
+        "acertos": 4,
         "cena": [
             (NARRADOR, "No fundo do naufrágio, uma última trava protege uma grande câmara. "
-                       "Ao redor dela há sete cadeiras em volta de uma mesa redonda."),
+                       "As inscrições falam de equipes, mesas redondas e moedas contadas "
+                       "com precisão."),
             (JOHN, "É agora. Quando eu voltar, vamos jantar com todos os amigos... "
                    "Última trava, e depois eu subo."),
         ],
         "perguntas": [
-            {   # (6-1)! x 2 = 240
-                "pergunta": "7 pessoas, incluindo John e Margaret, sentam-se em uma mesa "
-                            "redonda, com John e Margaret sempre lado a lado. De quantos "
-                            "modos isso pode ocorrer? (Rotações contam como uma só.)",
-                "modo": "num", "resposta": "240",
-            },
-            {   # 3 x 8!/2! = 60480
-                "pergunta": "Quantos anagramas da palavra MERGULHAR começam com uma vogal?",
-                "modo": "num", "resposta": "60480",
-            },
-            {   # C(11,3) = 165
-                "pergunta": "De quantas maneiras 12 moedas de ouro idênticas podem ser "
-                            "distribuídas entre 4 mergulhadores, de modo que cada um receba "
-                            "pelo menos 1 moeda?",
-                "modo": "num", "resposta": "165",
-            },
+            Q("O grupo de resgate tem 5 homens e 4 mulheres. Quantas equipes de 4 pessoas "
+              "podem ser formadas com pelo menos 2 mulheres?", "81"),
+            Q("A equipe de resgate tem 6 homens e 3 mulheres. Quantas equipes de 4 pessoas "
+              "podem ser formadas com pelo menos 1 mulher?", "111"),
+            Q("Em um grupo de 8 pessoas, incluindo John e Margaret, quantas equipes de 4 "
+              "pessoas podem ser formadas sem que John e Margaret participem juntos da mesma "
+              "equipe?", "55"),
+            Q("7 pessoas, incluindo John e Margaret, sentam-se em uma mesa redonda, com John e "
+              "Margaret sempre lado a lado. De quantos modos isso pode ocorrer? (Rotações "
+              "contam como uma só.)", "240"),
+            Q("Quantos anagramas da palavra MERGULHAR começam com uma vogal?", "60480"),
+            Q("De quantas maneiras 12 moedas de ouro idênticas podem ser distribuídas entre "
+              "4 mergulhadores, de modo que cada um receba pelo menos 1 moeda?", "165"),
+            Q("6 mergulhadores sentam-se em torno de uma mesa redonda. De quantos modos "
+              "diferentes isso pode ocorrer? (Rotações contam como uma só.)", "120"),
+            E("Quantos anagramas da palavra MERGULHAR têm as duas letras R juntas?",
+              ["20.160", "80.640", "40.320", "362.880"], 2),
+            Q("Quantas soluções inteiras e não negativas tem a equação x + y + z = 10?", "66"),
+            Q("Quantos números de 5 algarismos distintos são divisíveis por 5?", "5712"),
         ],
         "fim": {
-            "titulo": "FINAL 7 - Tão Perto",
+            "titulo": "FINAL 5 - Tão Perto",
             "linhas": [
                 (NARRADOR, "A última trava está diante de John, a um passo da câmara do "
-                           "tesouro. Mas o ar acabou, e ele precisa subir.", ("fim", 6)),
-                (JOHN, "Estava tão perto... Posso ver o brilho do ouro daqui!", ("fim", 6)),
+                           "tesouro. Mas o ar acabou, e ele precisa subir.", ("fim", 4)),
+                (JOHN, "Estava tão perto... Posso ver o brilho do ouro daqui!", ("fim", 4)),
                 (NARRADOR, "John sobe de mãos vazias, mas vivo. No cais, Margaret o espera "
                            "com um abraço.", "noite"),
                 (MARGARET, "Da próxima vez, nós descemos juntos. Prometo vigiar o relógio.",
@@ -390,7 +289,15 @@ NIVEIS = [
     },
 ]
 
-# Cena final (mostrada depois de acertar o nível 7)
+# Validação da estrutura exigida
+TOTAL_ACERTOS = sum(n["acertos"] for n in NIVEIS)
+assert len(NIVEIS) == 5, "O jogo deve ter 5 fases"
+assert [n["acertos"] for n in NIVEIS] == [1, 2, 2, 3, 4], "Acertos por fase: 1, 2, 2, 3, 4"
+assert TOTAL_ACERTOS == 12, "O total deve ser 12 acertos"
+for _n in NIVEIS:
+    assert 10 <= len(_n["perguntas"]) <= 20, "%s: o banco deve ter de 10 a 20 perguntas" % _n["nome"]
+
+# Cena final 
 EPILOGO = [
     (NARRADOR, "A última trava cede com um estalo. A câmara se ilumina com o brilho de "
                "ouro e joias de séculos atrás.", "fundo"),
@@ -402,15 +309,16 @@ EPILOGO = [
     (JOHN, "Prometo. O maior tesouro sempre esteve me esperando em casa.", "final"),
 ]
 
-# =============================================================================
+
 # 2) CONFIGURAÇÕES GERAIS
-# =============================================================================
+
 FPS = 60
 MAX_CARACTERES = 20
 DURACAO_ERRO_MS = 900
 DURACAO_ACERTO_MS = 1100
-VELOCIDADE_TEXTO = 55        # caracteres por segundo (efeito de digitação)
-SEGUNDOS_ALERTA = 10         # nos últimos X segundos: bipes e batimentos
+VELOCIDADE_TEXTO = 55
+SEGUNDOS_ALERTA = 10
+ERRO_VOLTA_FASE = False  # True: errar faz John voltar 1 fase | False: errar só troca a pergunta
 
 EM_ANDROID = hasattr(sys, "getandroidapilevel") or "ANDROID_ARGUMENT" in os.environ
 
@@ -425,7 +333,7 @@ VERMELHO = (220, 60, 60)
 
 COR_PERSONAGEM = {JOHN: (80, 180, 230), MARGARET: (236, 120, 140), NARRADOR: OURO}
 
-ESTILOS = {   # (fundo, borda, texto)
+ESTILOS = {
     "tecla":     ((24, 44, 70),  (70, 130, 170),  (228, 240, 245)),
     "apagar":    ((96, 40, 52),  (180, 80, 96),   (255, 225, 225)),
     "confirmar": ((20, 104, 92), (70, 210, 170),  (230, 255, 248)),
@@ -434,9 +342,8 @@ ESTILOS = {   # (fundo, borda, texto)
 }
 
 
-# =============================================================================
 # 3) FUNÇÕES AUXILIARES
-# =============================================================================
+
 def R(x, y, w, h):
     """pygame.Rect aceitando floats."""
     return pygame.Rect(int(x), int(y), int(w), int(h))
@@ -461,7 +368,7 @@ def lerp_cor(c1, c2, t):
 
 
 def rrect(surf, cor, rect, raio, largura=0):
-    """Retângulo arredondado (com fallback para pygame antigo)."""
+    """Retângulo arredondado."""
     try:
         pygame.draw.rect(surf, cor, rect, largura, border_radius=int(raio))
     except TypeError:
@@ -556,7 +463,7 @@ def texto_ajustado(surf, texto, rect, cor, tam_max, tam_min=10, alinhar="centro"
 
 
 def brilho(surf, centro, raio, cor, alfa):
-    """Brilho circular suave (círculos concêntricos semitransparentes)."""
+    """Brilho circular suave."""
     raio = int(raio)
     if raio <= 2:
         return
@@ -570,15 +477,14 @@ def brilho(surf, centro, raio, cor, alfa):
 
 
 def normaliza(s):
-    """Maiúsculas, sem espaços e sem acentos (para comparar respostas)."""
+    """Maiúsculas, sem espaços e sem acentos."""
     s = unicodedata.normalize("NFD", str(s).upper())
     s = "".join(c for c in s if unicodedata.category(c) != "Mn")
     return "".join(s.split())
 
 
-# =============================================================================
 # 4) PERSONAGENS E OBJETOS (desenhados com formas)
-# =============================================================================
+
 def desenhar_mergulhador(s, x, y, esc, t, nadando=True):
     """John. (x, y) = centro do corpo; altura total ~0,92*esc."""
     traje, faixa, cobre = (28, 40, 64), (60, 150, 180), (184, 115, 58)
@@ -675,11 +581,10 @@ def desenhar_avatar(s, cx, cy, r, quem):
     circ(s, cor, cx, cy, r, max(2, int(r * 0.10)))
 
 
-# =============================================================================
 # 5) CENA ILUSTRADA: cais, casa, mar, naufrágio (corte lateral)
 #    A parte estática é desenhada uma vez (cache); só o que se move é
 #    redesenhado a cada frame.
-# =============================================================================
+
 _cache_cena = {}
 
 
@@ -698,9 +603,9 @@ def ajustar_aspecto(rect, amin=0.8, amax=1.15):
 def geometria(W, H):
     """Posições-chave da cena."""
     g = {}
-    g["yh"] = int(0.30 * H)                       # linha d'água
+    g["yh"] = int(0.30 * H)        # linha d'água
     g["deck_h"] = max(3, int(0.02 * H))
-    g["ytop"] = g["yh"] - g["deck_h"]             # topo do deque
+    g["ytop"] = g["yh"] - g["deck_h"]  # topo do deque
     g["pier_end"] = int(0.70 * W)
     g["hh"] = int(0.14 * H)
     g["hw"] = int(min(0.26 * W, 0.22 * H))
@@ -709,7 +614,7 @@ def geometria(W, H):
     g["porta"] = R(g["hx"] + 0.12 * g["hw"], g["hy"] + 0.25 * g["hh"], 0.20 * g["hw"], 0.75 * g["hh"])
     g["janela"] = R(g["hx"] + 0.52 * g["hw"], g["hy"] + 0.22 * g["hh"], 0.32 * g["hw"], 0.42 * g["hh"])
     g["chamine"] = (g["hx"] + 0.72 * g["hw"], g["hy"] - 0.075 * H)
-    g["leito"] = int(0.915 * H)                   # fundo do mar
+    g["leito"] = int(0.915 * H)   # fundo do mar
     return g
 
 
@@ -818,7 +723,7 @@ def cena_estatica(W, H, tema):
 def desenhar_cena(s, rect, local, falando, t):
     """
     Ilustração animada dentro de rect.
-      local: int (nível) | "cais" | "noite" | "fundo" | "final" | ("fim", k)
+      local: int (fase) | "cais" | "noite" | "fundo" | "final" | ("fim", k)
       falando: nome de quem fala (recebe um brilho) ou None.
     """
     r = ajustar_aspecto(rect)
@@ -846,7 +751,7 @@ def desenhar_cena(s, rect, local, falando, t):
         brilho(s, (ox + cx_ + math.sin(t + i * 2) * 0.01 * H + fase * 0.03 * H, oy + cy_ - fase * 0.09 * H),
                0.02 * H * (1 + fase * 1.5), (210, 210, 220), int(80 * (1 - fase)))
 
-    # janela acesa (Margaret espera aqui enquanto John mergulha)
+    # janela acesa
     jr = g["janela"].move(ox, oy)
     forte = falando == MARGARET
     brilho(s, jr.center, jr.w * (1.6 + 0.1 * math.sin(t * 3)), (255, 200, 100), 150 if forte else 90)
@@ -881,7 +786,7 @@ def desenhar_cena(s, rect, local, falando, t):
     if na_agua:
         desenhar_bau(s, ox + 0.90 * W, oy + 0.925 * H, 0.09 * H, local == "fundo", t)
 
-    # ------------------------------------------------ personagens
+    # personagens
     e = 0.125 * H
     if na_agua:
         if local == "fundo":
@@ -896,6 +801,7 @@ def desenhar_cena(s, rect, local, falando, t):
             ov = pygame.Surface((W, H - g["yh"]), pygame.SRCALPHA)
             ov.fill((0, 0, 10, 140))
             s.blit(ov, (ox, oy + g["yh"]))
+            
         # mangueira de ar
         px, py = ox + g["pier_end"], oy + g["ytop"]
         ax, ay = dx_ - 0.10 * e, dy_ - 0.30 * e
@@ -941,7 +847,7 @@ def desenhar_cena(s, rect, local, falando, t):
         desenhar_mergulhador(s, jx, oy + g["ytop"] - 0.52 * e, e, t, False)
         desenhar_margaret(s, mx, oy + g["ytop"], 0.115 * H, t, True)
 
-    # etiqueta de profundidade (canto inferior esquerdo, só dentro d'água)
+    # etiqueta de profundidade
     if na_agua:
         k = local[1] if fim else (N - 1 if local == "fundo" else local)
         pill = R(ox + W * 0.02, oy + H * 0.915, W * 0.50, H * 0.07)
@@ -955,10 +861,9 @@ def desenhar_cena(s, rect, local, falando, t):
     s.set_clip(None)
 
 
-# =============================================================================
 # 6) TECLADOS VIRTUAIS
 #    Cada tecla: (rótulo, ação, largura relativa, estilo)
-# =============================================================================
+
 def _tecla(c):
     return (c, ("char", c), 1, "tecla")
 
@@ -999,11 +904,10 @@ def construir_teclado(rect, linhas, gap):
     return botoes
 
 
-# =============================================================================
 # 7) ÁUDIO SINTETIZADO (sem arquivos): efeitos + trilha sonora ambiente
 #    Tudo é calculado com math.sin e convertido para pygame.mixer.Sound.
 #    A trilha (loop de 8 s) é gerada em uma thread, sem travar o início.
-# =============================================================================
+
 AUDIO_FS = 22050
 
 
@@ -1115,7 +1019,7 @@ def gerar_sfx():
 
 
 def gerar_batimento():
-    """Loop de 1 s com dois batimentos graves (tensão no fim do tempo)."""
+    """Loop de 1 s com dois batimentos graves."""
     fs = AUDIO_FS
     n = fs
     out = [0.0] * n
@@ -1248,9 +1152,8 @@ class Audio:
             self.canal_tensao.stop()
 
 
-# =============================================================================
 # 8) CLASSE PRINCIPAL DO JOGO
-# =============================================================================
+
 class Jogo:
     def __init__(self):
         try:
@@ -1264,9 +1167,10 @@ class Jogo:
         self.audio = Audio()
 
         self.estado = "menu"        # "menu" | "historia" | "jogo" | "vitoria" | "fim"
-        self.nivel = 0
-        self.perg = None            # pergunta atual (dicionário do banco do nível)
-        self.usadas = {}            # nível -> índices das perguntas já sorteadas
+        self.nivel = 0              # fase atual (0 a 4)
+        self.acertos_fase = 0       # acertos feitos na fase atual
+        self.perg = None            # pergunta atual (dicionário do banco da fase)
+        self.usadas = {}            # fase -> índices das perguntas já sorteadas
         self.tempo = 0.0            # segundos restantes
         self.tempo_total = 1.0
         self.ult_seg = None
@@ -1298,7 +1202,7 @@ class Jogo:
 
     def rodar(self):
         while True:
-            dt = min(self.relogio.tick(FPS) / 1000.0, 0.1)   # limita saltos (app em segundo plano)
+            dt = min(self.relogio.tick(FPS) / 1000.0, 0.1)   # limita saltos
             self.tela = pygame.display.get_surface()
             for ev in pygame.event.get():
                 self.tratar_evento(ev)
@@ -1306,7 +1210,7 @@ class Jogo:
             self.desenhar()
             pygame.display.flip()
 
-    # ------------------------------------------------------------------ eventos
+    # eventos
     def tratar_evento(self, ev):
         if ev.type == pygame.QUIT:
             pygame.quit()
@@ -1379,16 +1283,21 @@ class Jogo:
         elif nome == "opcao":
             self.verificar(acao[1])
 
-    # ------------------------------------------------------------ fluxo do jogo
+    # fluxo do jogo
     def novo_jogo(self, com_intro=True):
         self.nivel, self.entrada, self.fb = 0, "", None
+        self.acertos_fase = 0
         self.usadas = {}
         self.definir_pergunta(0)
         self.audio.tocar("splash")
         self.iniciar_dialogo((INTRO if com_intro else []) + NIVEIS[0]["cena"], "jogo")
 
+    def total_acertos(self):
+        """Acertos acumulados: fases já concluídas + progresso da fase atual."""
+        return sum(NIVEIS[i]["acertos"] for i in range(self.nivel)) + self.acertos_fase
+
     def definir_pergunta(self, k):
-        """Sorteia uma pergunta do banco do nível k, evitando repetir as já vistas."""
+        """Sorteia uma pergunta do banco da fase k, evitando repetir as já vistas."""
         pool = NIVEIS[k]["perguntas"]
         usadas = self.usadas.setdefault(k, [])
         livres = [i for i in range(len(pool)) if i not in usadas]
@@ -1445,7 +1354,7 @@ class Jogo:
         self.audio.tocar("acerto" if correto else "erro")
 
     def linhas_recuo(self, antigo, novo):
-        """Diálogo curto quando o jogador erra e John volta um nível."""
+        """Diálogo curto quando o jogador erra (e John volta uma fase, se for o caso)."""
         if novo < antigo:
             a = (NARRADOR, "A trava emperrou e uma corrente de água empurrou John para "
                            "cima, até %s m de profundidade." % NIVEIS[novo]["profundidade"])
@@ -1455,13 +1364,13 @@ class Jogo:
         return [a, random.choice(RECUO_FALAS)]
 
     def acabou_tempo(self):
-        """Tempo esgotado: mostra o final alternativo do nível atual."""
+        """Tempo esgotado: mostra o final alternativo da fase atual."""
         self.finais_vistos.add(self.nivel)
         self.fb, self.entrada = None, ""
         self.audio.tocar("gameover")
         self.iniciar_dialogo(NIVEIS[self.nivel]["fim"]["linhas"], "fim")
 
-    # --------------------------------------------------------------- atualização
+    # atualização
     def atualizar(self, dt):
         # Resultado da resposta (depois da animação)
         if self.fb:
@@ -1470,15 +1379,21 @@ class Jogo:
                 ok = self.fb["tipo"] == "ok"
                 self.fb, self.entrada = None, ""
                 if ok:
-                    if self.nivel >= len(NIVEIS) - 1:
-                        self.iniciar_dialogo(EPILOGO, "vitoria")
+                    self.acertos_fase += 1
+                    if self.acertos_fase < NIVEIS[self.nivel]["acertos"]:
+                        self.definir_pergunta(self.nivel)         # mesma fase: próxima pergunta
+                    elif self.nivel >= len(NIVEIS) - 1:
+                        self.iniciar_dialogo(EPILOGO, "vitoria")  # 12 acertos: fim
                     else:
-                        self.nivel += 1
+                        self.nivel += 1                           # fase concluída: desce
+                        self.acertos_fase = 0
                         self.definir_pergunta(self.nivel)
                         self.iniciar_dialogo(NIVEIS[self.nivel]["cena"], "jogo")
-                else:                                   # ERROU: volta um nível, pergunta nova
+                else:                                             # ERROU
                     antigo = self.nivel
-                    self.nivel = max(0, self.nivel - 1)
+                    if ERRO_VOLTA_FASE:
+                        self.nivel = max(0, self.nivel - 1)
+                        self.acertos_fase = 0
                     self.definir_pergunta(self.nivel)
                     self.iniciar_dialogo(self.linhas_recuo(antigo, self.nivel), "jogo")
 
@@ -1509,7 +1424,7 @@ class Jogo:
             if c["y"] > 1.05:
                 c["y"], c["x"] = -0.05, random.random()
 
-    # ------------------------------------------------------------------ desenho
+    # desenho
     def desenhar(self):
         s = self.tela
         w, h = s.get_size()
@@ -1524,6 +1439,7 @@ class Jogo:
             self.desenhar_fim(s, w, h)
         else:
             self.desenhar_vitoria(s, w, h)
+            
         # botão de som (canto superior direito, em todas as telas)
         if self.audio.ok:
             sz = max(26, int(0.06 * min(w, h)))
@@ -1601,7 +1517,7 @@ class Jogo:
         fator = 0.38 if b["estilo"] == "opcao" else 0.5
         texto_ajustado(s, b["label"], area, txt, rect.h * fator, 9)
 
-    # -------------------------------------------------------------------- MENU
+    # MENU
     def desenhar_menu(self, s, w, h):
         t = pygame.time.get_ticks() / 1000.0
         self.desenhar_bolhas(s, w, h, t)
@@ -1617,11 +1533,13 @@ class Jogo:
         rect = R(w / 2 - bw * pulso / 2, 0.79 * h - bh * pulso / 2, bw * pulso, bh * pulso)
         self.botoes = [{"rect": rect, "label": "JOGAR", "acao": ("jogar",), "estilo": "jogar"}]
         self.desenhar_botao(s, self.botoes[0], pygame.time.get_ticks())
-        texto_ajustado(s, "Cada pergunta tem tempo limite.\nErrou? John volta um nível.",
+        texto_ajustado(s, "Acumule %d acertos em %d fases.\n"
+                          "Cada pergunta tem tempo limite. Errou? John volta uma fase."
+                       % (TOTAL_ACERTOS, len(NIVEIS)),
                        R(0.05 * w, 0.89 * h, 0.9 * w, 0.09 * h),
                        (120, 150, 170), 0.032 * h, 9, negrito=False)
 
-    # ---------------------------------------------------------------- HISTÓRIA
+    # HISTÓRIA
     def layout_historia(self, w, h):
         if h >= w * 1.05:       # celular em pé: ilustração em cima, fala embaixo
             return (R(0.04 * w, 0.015 * h, 0.92 * w, 0.56 * h),
@@ -1678,7 +1596,7 @@ class Jogo:
                        {"rect": cena, "label": "", "acao": ("avancar",), "estilo": None}]
         self.desenhar_botao(s, self.botoes[0], agora)
 
-    # -------------------------------------------------------------------- JOGO
+    # JOGO
     def layout_jogo(self, w, h):
         p = self.perg
         retrato = h >= w * 1.05
@@ -1743,7 +1661,9 @@ class Jogo:
         rrect(s, PAINEL, p, m * 0.04)
         rrect(s, cor_borda, p, m * 0.04, max(3, int(m * 0.008)))
         faixa = R(p.x + p.w * 0.04, p.y + p.h * 0.03, p.w * 0.92, p.h * 0.14)
-        texto_ajustado(s, niv["titulo"], faixa, OURO, faixa.h * 0.8, 9)
+        feitos = self.acertos_fase + (1 if (fb and fb["tipo"] == "ok") else 0)
+        texto_ajustado(s, "%s   [%d/%d]" % (niv["titulo"], min(feitos, niv["acertos"]), niv["acertos"]),
+                       faixa, OURO, faixa.h * 0.8, 9)
         pygame.draw.line(s, AZUL_BORDA, (p.x + p.w * 0.06, p.y + p.h * 0.19),
                          (p.right - p.w * 0.06, p.y + p.h * 0.19), max(1, int(m * 0.003)))
         area = R(p.x + p.w * 0.06, p.y + p.h * 0.22, p.w * 0.88, p.h * 0.74)
@@ -1772,12 +1692,16 @@ class Jogo:
             self.desenhar_feedback(s, w, h, p, fb, decorrido)
 
     def desenhar_cabecalho(self, s, w, h, cab_h, t, fb):
-        """Linha 1: nível e profundidade. Linha 2: 7 bolhas de progresso. Linha 3: TEMPO."""
+        """Linha 1: fase, profundidade e acertos. Linha 2: bolhas de progresso. Linha 3: TEMPO."""
         total = len(NIVEIS)
         niv = NIVEIS[self.nivel]
-        texto_ajustado(s, "NÍVEL %d DE %d  -  %s m" % (self.nivel + 1, total, niv["profundidade"]),
+        bonus = 1 if (fb and fb["tipo"] == "ok") else 0
+        texto_ajustado(s, "FASE %d DE %d - %s - %s m   |   ACERTOS %d/%d"
+                       % (self.nivel + 1, total, niv["nome"], niv["profundidade"],
+                          self.total_acertos() + bonus, TOTAL_ACERTOS),
                        R(0.05 * w, 0.008 * h, 0.9 * w, cab_h * 0.30),
                        OURO, cab_h * 0.26, 10, sombra=(0, 0, 0))
+        fase_ok = bonus and self.acertos_fase + 1 >= niv["acertos"]
 
         esp = 0.9 * w / total
         raio = min(esp * 0.25, cab_h * 0.11)
@@ -1786,7 +1710,7 @@ class Jogo:
         pygame.draw.line(s, (30, 60, 90), (x0, cy), (x0 + esp * (total - 1), cy), max(2, int(raio * 0.3)))
         for i in range(total):
             x = x0 + esp * i
-            if i < self.nivel or (i == self.nivel and fb and fb["tipo"] == "ok"):
+            if i < self.nivel or (i == self.nivel and fase_ok):
                 circ(s, (60, 190, 220), x, cy, raio)
                 circ(s, (210, 250, 255), x - raio * 0.3, cy - raio * 0.3, raio * 0.25)
             elif i == self.nivel:
@@ -1838,7 +1762,7 @@ class Jogo:
         texto_ajustado(s, msg, R(r.x + bh * 0.2, r.y + bh * 0.1, r.w - bh * 0.4, r.h - bh * 0.2),
                        (255, 240, 240), bh * 0.6, 9)
 
-    # --------------------------------------------------------------- FIM DE JOGO
+    # FIM DE JOGO
     def desenhar_fim(self, s, w, h):
         t = pygame.time.get_ticks() / 1000.0
         self.desenhar_bolhas(s, w, h, t)
@@ -1865,7 +1789,7 @@ class Jogo:
         for b in self.botoes:
             self.desenhar_botao(s, b, pygame.time.get_ticks())
 
-    # ----------------------------------------------------------------- VITÓRIA
+    # VITÓRIA
     def desenhar_vitoria(self, s, w, h):
         t = pygame.time.get_ticks() / 1000.0
         m = min(w, h)
@@ -1876,7 +1800,8 @@ class Jogo:
 
         texto_ajustado(s, "TESOURO ENCONTRADO!", R(0.05 * w, 0.03 * h, 0.9 * w, 0.14 * h),
                        OURO, 0.13 * h, 14, sombra=(0, 0, 0))
-        texto_ajustado(s, "John voltou para casa. Margaret não esperou em vão.",
+        texto_ajustado(s, "John voltou para casa com %d acertos. Margaret não esperou em vão."
+                       % TOTAL_ACERTOS,
                        R(0.05 * w, 0.17 * h, 0.9 * w, 0.08 * h), TEXTO, 0.05 * h, 10, negrito=False)
         desenhar_cena(s, R(0.04 * w, 0.26 * h, 0.92 * w, 0.52 * h), "final", None, t)
 
@@ -1888,8 +1813,7 @@ class Jogo:
         self.desenhar_botao(s, self.botoes[0], pygame.time.get_ticks())
 
 
-# =============================================================================
 # 9) INÍCIO DO PROGRAMA
-# =============================================================================
+
 if __name__ == "__main__":
     Jogo().rodar()
