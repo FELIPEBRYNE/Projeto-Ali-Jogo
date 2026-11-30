@@ -34,11 +34,10 @@ INTRO = [
            "Hoje eu encontro o tesouro.", "cais"),
     (NARRADOR, "John salta do cais. São 5 fases, e é preciso acumular 12 acertos para "
                "abrir a câmara do tesouro. O ar é limitado: responda antes que o tempo "
-               "acabe. Um erro faz John recuar uma fase!", "cais"),
+               "acabe.", "cais"),
 ]
 
-# Frases aleatórias quando o jogador erra e John volta uma fase
-RECUO_FALAS = [
+ERRO_FALAS = [
     (JOHN, "Errei... Calma, vou tentar de novo com mais atenção."),
     (MARGARET, "Respire fundo, John. Você consegue, mas cuide do tempo."),
     (JOHN, "Uma nova trava, uma nova chance. Vamos lá!"),
@@ -318,7 +317,6 @@ DURACAO_ERRO_MS = 900
 DURACAO_ACERTO_MS = 1100
 VELOCIDADE_TEXTO = 55
 SEGUNDOS_ALERTA = 10
-ERRO_VOLTA_FASE = False  # True: errar faz John voltar 1 fase | False: errar só troca a pergunta
 
 EM_ANDROID = hasattr(sys, "getandroidapilevel") or "ANDROID_ARGUMENT" in os.environ
 
@@ -1353,15 +1351,11 @@ class Jogo:
                    "t0": pygame.time.get_ticks(), "opcao": indice_opcao}
         self.audio.tocar("acerto" if correto else "erro")
 
-    def linhas_recuo(self, antigo, novo):
-        """Diálogo curto quando o jogador erra (e John volta uma fase, se for o caso)."""
-        if novo < antigo:
-            a = (NARRADOR, "A trava emperrou e uma corrente de água empurrou John para "
-                           "cima, até %s m de profundidade." % NIVEIS[novo]["profundidade"])
-        else:
-            a = (NARRADOR, "A trava não cedeu. John respira fundo e examina o mecanismo "
-                           "outra vez.")
-        return [a, random.choice(RECUO_FALAS)]
+    def linhas_erro(self):
+        """Diálogo curto quando o jogador erra."""
+        a = (NARRADOR, "A trava não cedeu. John respira fundo e examina o mecanismo "
+                       "outra vez.")
+        return [a, random.choice(ERRO_FALAS)]
 
     def acabou_tempo(self):
         """Tempo esgotado: mostra o final alternativo da fase atual."""
@@ -1389,13 +1383,9 @@ class Jogo:
                         self.acertos_fase = 0
                         self.definir_pergunta(self.nivel)
                         self.iniciar_dialogo(NIVEIS[self.nivel]["cena"], "jogo")
-                else:                                             # ERROU
-                    antigo = self.nivel
-                    if ERRO_VOLTA_FASE:
-                        self.nivel = max(0, self.nivel - 1)
-                        self.acertos_fase = 0
+                else:                                             
                     self.definir_pergunta(self.nivel)
-                    self.iniciar_dialogo(self.linhas_recuo(antigo, self.nivel), "jogo")
+                    self.iniciar_dialogo(self.linhas_erro(), "jogo")
 
         # Cronômetro (só corre enquanto o jogador está respondendo)
         if self.estado == "jogo" and not self.fb:
@@ -1534,7 +1524,7 @@ class Jogo:
         self.botoes = [{"rect": rect, "label": "JOGAR", "acao": ("jogar",), "estilo": "jogar"}]
         self.desenhar_botao(s, self.botoes[0], pygame.time.get_ticks())
         texto_ajustado(s, "Acumule %d acertos em %d fases.\n"
-                          "Cada pergunta tem tempo limite. Errou? John volta uma fase."
+                          "Cada pergunta tem tempo limite."
                        % (TOTAL_ACERTOS, len(NIVEIS)),
                        R(0.05 * w, 0.89 * h, 0.9 * w, 0.09 * h),
                        (120, 150, 170), 0.032 * h, 9, negrito=False)
